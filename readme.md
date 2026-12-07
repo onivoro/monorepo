@@ -1,12 +1,12 @@
 # Releasing
 
-Every `lib-server-*`, `lib-isomorphic-*` and `lib-browser-*` project is released together at one shared version (`projectsRelationship: "fixed"` in `nx.json`). Packages are built into `dist/` and published from there with public access.
+Every `lib-server-*`, `lib-isomorphic-*`, `lib-browser-*` and `app-*` project is released together at one shared version (`projectsRelationship: "fixed"` in `nx.json`). Packages are built into `dist/` and published from there with public access.
 
 Publishing happens in GitHub Actions (`.github/workflows/publish.yml`) through npm trusted publishing, so every package gets a provenance attestation and no npm token is stored anywhere. The workflow runs when a `v<version>` release tag is pushed. Pushes to `main` or any other branch never publish.
 
 The workflow has two jobs:
 
-- `build` first checks that the tag matches every package's version and points at a commit on `main`. It then installs with `npm ci --ignore-scripts`, builds every package and uploads `dist/libs`. It has read-only repo access and can't get an npm token.
+- `build` first checks that the tag matches every package's version and points at a commit on `main`. It then installs with `npm ci --ignore-scripts`, builds every package and uploads `dist/libs` and `dist/apps`. It has read-only repo access and can't get an npm token.
 - `publish` runs in the `npm-publish` GitHub environment. It downloads the build, installs and checks out nothing, and runs `npm publish --provenance` for each version not on npm yet. It's the only job allowed to request the short-lived npm token.
 
 Only repository admins can create `v*` tags, the `npm-publish` environment accepts only `v*` tags, and every package trusts only this workflow in that environment. A run from a branch, from an edited copy of the workflow, or from a fork can't publish.
@@ -27,7 +27,7 @@ If a publish fails partway, rerun the failed job from the Actions tab. Versions 
 
 ## Trusted publishing setup
 
-Each package on npm must trust `publish.yml` in `onivoro/monorepo`, run in the `npm-publish` environment. Set this up once, and again for each new library after its first publish (npm can only add trust to a package that already exists):
+Each package on npm must trust `publish.yml` in `onivoro/monorepo`, run in the `npm-publish` environment. Set this up once, and again for each new library or app after its first publish (npm can only add trust to a package that already exists):
 
 ```bash
 npm login
@@ -59,6 +59,8 @@ Copy an existing library from the same runtime folder, for example `libs/server/
 
 Nothing in `publish.yml` or `.github/CODEOWNERS` needs changing, because both match every `libs/*/*/package.json`.
 
+An app, meaning a package people run rather than import, such as an MCP server with a `bin`, goes in `apps/<runtime>/<name>` instead, for example `apps/mcp/microsoft-graph`. Everything above applies with `apps` in place of `libs` and `app` in place of `lib`: the project is `app-<runtime>-<name>`, the package is `@onivoro/app-<runtime>-<name>` and the `outputPath` is `dist/apps/<runtime>/<name>`. The release config, both workflows, `release:trust` and CODEOWNERS match every `apps/*/*/package.json` too. An app must list what it needs to run under `dependencies`, not `peerDependencies`, because nothing else installs them for someone running it with `npx`.
+
 ### 2. Merge it
 
 Open a pull request. CODEOWNERS asks for your review because the change adds a `package.json` and `project.json`.
@@ -69,7 +71,7 @@ On an up-to-date `main`, logged in to npm, publish only the new package at the c
 
 ```bash
 npm login
-npx nx release publish --projects=lib-<runtime>-<name> --otp=<code>
+npx nx release publish --projects=lib-<runtime>-<name> --otp=<code>      # app-<runtime>-<name> for an app
 ```
 
 This version is published from your machine, so it has no provenance attestation. Every later version comes from CI and has one.
@@ -79,7 +81,7 @@ This version is published from your machine, so it has no provenance attestation
 Run this in your own terminal app, because npm only asks for two-factor approval in an interactive terminal:
 
 ```bash
-npm run release:trust -- @onivoro/<runtime>-<name>
+npm run release:trust -- @onivoro/<runtime>-<name>                        # @onivoro/app-<runtime>-<name> for an app
 ```
 
 Naming the package limits the run to it: it reads the package's trust settings, adds trust and sets two-factor-only publishing, usually on a single one-time password. Without a name the script walks all packages.
@@ -90,7 +92,7 @@ Naming the package limits the run to it: it reads the package's trust settings, 
 
 ## Package manifests
 
-Every library's `package.json` is copied into `dist/` by the build, so it is what npm publishes. `tools/package-manifests.js` keeps two fields the same in all of them:
+Every library's and app's `package.json` is copied into `dist/` by the build, so it is what npm publishes. `tools/package-manifests.js` keeps two fields the same in all of them:
 
 - **`engines`**: `{ "node": ">=22.16.0" }`. 22.16 is the floor the root `package.json` declares. CI builds and tests only on Node 24 (24.20.0), so CI doesn't check that floor: it was checked by hand when the field was added, by building and testing every library on Node 22.16.0. There is no upper bound, so Node 24 LTS and later install without engine warnings. A package that needs a newer Node can declare a higher `>=` floor of its own, such as `>=24`, and the script keeps it.
 - **`exports`**: a map that keeps every import that worked before it was added working:
@@ -107,10 +109,10 @@ Every library's `package.json` is copied into `dist/` by the build, so it is wha
   `.` is the package entry, with `types` first for TypeScript's `node16`, `nodenext` and `bundler` resolution. Every other subpath a package declares stays as written, wildcards included, such as `@onivoro/server-aws-observability/bootstrap`, and so do any extra conditions on `.` (`import`, `node` and so on). `./*.js` and `./*` keep deep imports resolving, with or without the `.js` extension (`@onivoro/server-common/src/lib/functions/configure-api-app.function`), and TypeScript finds the `.d.ts` beside each `.js`. Only directory imports such as `@onivoro/x/src/lib`, and requests for files other than `.js` and `package.json`, no longer resolve. `main` and `types` stay for TypeScript's legacy `node` resolution and older bundlers.
 
 ```bash
-npm run manifests:check                   # check every libs/*/*/package.json
+npm run manifests:check                   # check every libs/*/*/package.json and apps/*/*/package.json
 npm run manifests:fix                     # write the standard fields, keeping every declared subpath and condition
 npm run manifests:test                    # the script's own tests (node --test)
-node tools/package-manifests.js --dist    # after a build: check dist/libs, and that each explicit export target exists
+node tools/package-manifests.js --dist    # after a build: check dist/libs and dist/apps, and that each explicit export target exists
 ```
 
 `manifests:fix` never drops, reorders or rewrites what a package declares. In any of these cases it leaves that file unchanged, names the conflict and exits non-zero, so you can resolve it by hand:
@@ -125,7 +127,7 @@ node tools/package-manifests.js --dist    # after a build: check dist/libs, and 
 
 ## Checks
 
-`.github/workflows/ci.yml` runs on every pull request into `main` and on `main` after each merge. It checks the formatting of the changed files (`nx format:check`; locally, a Husky pre-commit hook runs Prettier on staged files through lint-staged), checks that every library's `package.json` declares the standard `exports` map and `engines` (`npm run manifests:check`, see [Package manifests](#package-manifests)), runs every project's unit tests, builds every published library and checks the built manifests. Like `publish.yml`, it installs with no install scripts, has a read-only token and no secrets, and pins its actions to commit SHAs. The `check` job must pass before a pull request can merge (see the `main` ruleset below). The Nest 11 smoke test (`npm run smoke:nest11`) runs only locally.
+`.github/workflows/ci.yml` runs on every pull request into `main` and on `main` after each merge. It checks the formatting of the changed files (`nx format:check`; locally, a Husky pre-commit hook runs Prettier on staged files through lint-staged), checks that every library's and app's `package.json` declares the standard `exports` map and `engines` (`npm run manifests:check`, see [Package manifests](#package-manifests)), runs every project's unit tests, builds every published library and app and checks the built manifests. Like `publish.yml`, it installs with no install scripts, has a read-only token and no secrets, and pins its actions to commit SHAs. The `check` job must pass before a pull request can merge (see the `main` ruleset below). The Nest 11 smoke test (`npm run smoke:nest11`) runs only locally.
 
 ## Repository settings
 

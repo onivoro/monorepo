@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Nx monorepo of publishable `@onivoro/*` libraries, grouped by runtime: `libs/server` (NestJS), `libs/browser` (React), `libs/isomorphic` (both). Project names follow `lib-<runtime>-<name>` (e.g. `lib-server-common`).
+Nx monorepo of publishable `@onivoro/*` libraries, grouped by runtime: `libs/server` (NestJS), `libs/browser` (React), `libs/isomorphic` (both). Project names follow `lib-<runtime>-<name>` (e.g. `lib-server-common`). Packages that are run rather than imported live in `apps/<runtime>/<name>` (e.g. `apps/mcp/microsoft-graph`, project `app-mcp-microsoft-graph`) and are built, versioned and published the same way.
 
 ## Commands
 

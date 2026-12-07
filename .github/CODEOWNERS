@@ -8,3 +8,5 @@
 /tsconfig*.json @ICEDLEE337
 /libs/*/*/package.json @ICEDLEE337
 /libs/*/*/project.json @ICEDLEE337
+/apps/*/*/package.json @ICEDLEE337
+/apps/*/*/project.json @ICEDLEE337

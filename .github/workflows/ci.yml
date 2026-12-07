@@ -1,7 +1,7 @@
 name: ci.yml
 
 # Checks every pull request into main, and main itself after each merge: formatting of the changed
-# files, the package manifests, unit tests for every project, and a build of every published library.
+# files, the package manifests, unit tests for every project, and a build of every published library and app.
 #
 # Hardening, as in publish.yml:
 # - read-only token and no secrets, so pull request code can't publish or write to the repository
@@ -61,7 +61,7 @@ jobs:
         run: npx nx run-many -t test --passWithNoTests --skip-nx-cache
 
       - name: Build
-        run: npx nx run-many -t build --projects='lib-server-*,lib-isomorphic-*,lib-browser-*' --skip-nx-cache
+        run: npx nx run-many -t build --projects='lib-server-*,lib-isomorphic-*,lib-browser-*,app-*' --skip-nx-cache
 
       - name: Built package manifests
         run: node tools/package-manifests.js --dist

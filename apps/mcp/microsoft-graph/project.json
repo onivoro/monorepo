@@ -1,0 +1,27 @@
+{
+  "name": "app-mcp-microsoft-graph",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/mcp/microsoft-graph/src",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/apps/mcp/microsoft-graph",
+        "main": "apps/mcp/microsoft-graph/src/index.ts",
+        "tsConfig": "apps/mcp/microsoft-graph/tsconfig.lib.json",
+        "assets": [
+          "apps/mcp/microsoft-graph/README.md",
+          "apps/mcp/microsoft-graph/LICENSE",
+          "apps/mcp/microsoft-graph/package.json"
+        ],
+        "updateBuildableProjectPackageJsonDependencies": true
+      }
+    },
+    "nx-release-publish": {
+      "executor": "@nx/js:release-publish"
+    }
+  },
+  "tags": []
+}
