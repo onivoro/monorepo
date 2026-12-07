@@ -4,13 +4,13 @@
 # Requiring the environment means only runs for v* release tags can publish.
 # Then sets each package to require two-factor authentication and disallow tokens (mfa=publish), so a
 # leaked npm token can't publish it; trusted publishing still works.
-# Run once after `npm login`, and again whenever a new library is added; packages already trusted are skipped.
+# Run once after `npm login`, and again whenever a new library or app is added; packages already trusted are skipped.
 #
 # A new trust expires unless a publish uses it within about 48 hours, and `npm trust list` doesn't show that
 # it expired (the package's settings page on npmjs.com does). CI then fails with "OIDC token exchange error -
 # package not found". --renew replaces each package's trust of the workflow with a new one; release right after.
 #
-#   bash tools/npm-trust.sh                            # every package in libs/
+#   bash tools/npm-trust.sh                            # every package in libs/ and apps/
 #   bash tools/npm-trust.sh @onivoro/server-foo        # only the packages named
 #   bash tools/npm-trust.sh --renew                    # replace expired trust
 #
@@ -71,7 +71,7 @@ for arg in "$@"; do
   esac
 done
 if [ ${#names[@]} -eq 0 ]; then
-  for pkg in libs/*/*/package.json; do names+=("$(node -p "require('./$pkg').name")"); done
+  for pkg in libs/*/*/package.json apps/*/*/package.json; do names+=("$(node -p "require('./$pkg').name")"); done
 fi
 
 ask_otp

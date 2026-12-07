@@ -303,3 +303,34 @@ test('--dist checks nested condition targets instead of throwing', () => {
     /export target \.\/src\/node\.js does not exist/,
   );
 });
+
+test('packages under apps/ are checked, fixed and dist-checked like those under libs/', () => {
+  const dir = workspace(withStandardFields(base));
+  const app = path.join(dir, 'apps', 'mcp', 'fixture');
+  const appPkg = { ...base, name: '@onivoro/app-mcp-fixture' };
+  fs.mkdirSync(app, { recursive: true });
+  fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify(appPkg));
+
+  const log = quiet();
+  assert.equal(run('check', dir, log), 1);
+  assert.match(
+    log.lines.error.join('\n'),
+    /apps\/mcp\/fixture\/package\.json: exports is not the standard map/,
+  );
+
+  assert.equal(run('fix', dir, quiet()), 0);
+  const fixed = JSON.parse(
+    fs.readFileSync(path.join(app, 'package.json'), 'utf8'),
+  );
+  assert.deepEqual(fixed.exports, standardExports(appPkg));
+  assert.equal(run('check', dir, quiet()), 0);
+
+  // The built copy is looked for in dist/apps, and reported missing until it is built
+  // (as is the libs fixture's, so both count)
+  const distLog = quiet();
+  assert.equal(run('dist', dir, distLog), 2);
+  assert.match(
+    distLog.lines.error.join('\n'),
+    /dist\/apps\/mcp\/fixture\/package\.json: missing \(build first\)/,
+  );
+});

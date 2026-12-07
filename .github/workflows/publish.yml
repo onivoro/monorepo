@@ -46,7 +46,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          for pkg in libs/*/*/package.json; do
+          for pkg in libs/*/*/package.json apps/*/*/package.json; do
             version=$(node -p "require('./$pkg').version")
             if [ "$TAG" != "v$version" ]; then
               echo "::error::$pkg is at $version but the tag is $TAG"
@@ -60,7 +60,7 @@ jobs:
 
       - run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - run: npx nx run-many -t build --projects='lib-server-*,lib-isomorphic-*,lib-browser-*' --skip-nx-cache
+      - run: npx nx run-many -t build --projects='lib-server-*,lib-isomorphic-*,lib-browser-*,app-*' --skip-nx-cache
         env:
           NX_DAEMON: 'false'
           NX_NO_CLOUD: 'true'
@@ -68,7 +68,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
-          path: dist/libs
+          # two paths, so the artifact's root is dist/ and it holds libs/ and apps/
+          path: |
+            dist/libs
+            dist/apps
           if-no-files-found: error
           retention-days: 1
 
@@ -83,7 +86,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
-          path: dist/libs
+          path: dist
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -97,7 +100,7 @@ jobs:
           # failure surfaces as a bare 404 on the upload
           NPM_CONFIG_LOGLEVEL: verbose
         run: |
-          for pkg in dist/libs/*/*/package.json; do
+          for pkg in dist/libs/*/*/package.json dist/apps/*/*/package.json; do
             dir=$(dirname "$pkg")
             name=$(node -p "require('./$pkg').name")
             version=$(node -p "require('./$pkg').version")

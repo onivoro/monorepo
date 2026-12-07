@@ -23,7 +23,7 @@ git log --no-merges --format='  %h %an: %s' "$range"
 
 echo
 echo 'Changes to build, release and dependency files (review these closely):'
-git diff --stat "$range" -- .github tools package.json package-lock.json nx.json 'tsconfig*.json' 'libs/*/*/project.json' 'libs/*/*/package.json' | sed 's/^/  /'
+git diff --stat "$range" -- .github tools package.json package-lock.json nx.json 'tsconfig*.json' 'libs/*/*/project.json' 'libs/*/*/package.json' 'apps/*/*/project.json' 'apps/*/*/package.json' | sed 's/^/  /'
 
 echo
 read -r -p 'Release these changes? [y/N] ' answer < /dev/tty

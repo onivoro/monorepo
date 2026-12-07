@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Keeps every published library's package.json declaring the same `engines` and a conservative
-// `exports` map. Each libs/<runtime>/<name>/package.json is copied into dist by the build, so
+// Keeps every published library's and app's package.json declaring the same `engines` and a conservative
+// `exports` map. Each libs/<runtime>/<name>/package.json and apps/<runtime>/<name>/package.json is
+// copied into dist by the build, so
 // what this script writes is what npm publishes.
 //
-//   node tools/package-manifests.js           check every libs/*/*/package.json (CI runs this)
+//   node tools/package-manifests.js           check every libs/*/*/package.json and apps/*/*/package.json (CI runs this)
 //   node tools/package-manifests.js --fix     write the standard fields into them
-//   node tools/package-manifests.js --dist    check the built packages in dist/libs: the fields are
+//   node tools/package-manifests.js --dist    check the built packages in dist/libs and dist/apps: the fields are
 //                                             there and every explicit export target exists
 //
 // The exports map keeps every import that works without one working:
@@ -55,17 +56,22 @@ const STANDARD_SUBPATHS = {
 
 const root = path.resolve(__dirname, '..');
 
+// Published packages live two levels down in each of these: libs/<runtime>/<name> and apps/<runtime>/<name>
+const PACKAGE_ROOTS = ['libs', 'apps'];
+
+// Every package directory, relative to the workspace root, such as libs/server/mcp
 function libraryDirs(base = root) {
-  const libs = path.join(base, 'libs');
-  return fs
-    .readdirSync(libs)
-    .flatMap((runtime) => {
-      const dir = path.join(libs, runtime);
+  return PACKAGE_ROOTS.flatMap((top) => {
+    const topDir = path.join(base, top);
+    if (!fs.existsSync(topDir)) return [];
+    return fs.readdirSync(topDir).flatMap((runtime) => {
+      const dir = path.join(topDir, runtime);
       return fs.statSync(dir).isDirectory()
-        ? fs.readdirSync(dir).map((name) => path.join(runtime, name))
+        ? fs.readdirSync(dir).map((name) => path.join(top, runtime, name))
         : [];
-    })
-    .filter((rel) => fs.existsSync(path.join(libs, rel, 'package.json')))
+    });
+  })
+    .filter((rel) => fs.existsSync(path.join(base, rel, 'package.json')))
     .sort();
 }
 
@@ -237,9 +243,7 @@ function run(mode, base = root, log = console) {
   let failed = 0;
   for (const rel of libraryDirs(base)) {
     const dir =
-      mode === 'dist'
-        ? path.join(base, 'dist', 'libs', rel)
-        : path.join(base, 'libs', rel);
+      mode === 'dist' ? path.join(base, 'dist', rel) : path.join(base, rel);
     const file = path.join(dir, 'package.json');
     const name = path.relative(base, file);
     if (!fs.existsSync(file)) {
