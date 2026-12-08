@@ -1,14 +1,16 @@
 # @onivoro/app-mcp-microsoft-graph
 
-A stdio MCP server that wraps Microsoft Graph so an MCP client (Claude Code, Claude Desktop, or any other)
-can read and write Microsoft Teams for you: chats, channels, presence, files and meetings, without opening
+A stdio MCP server that wraps Microsoft Graph so an AI harness (Claude Code, Claude Desktop, Cursor, VS Code, or any
+other MCP client) can read and write Microsoft Teams for you: chats, channels, presence, files and meetings, without opening
 the Teams UI.
 
 It acts **as you**, with delegated permissions. Anything it sends appears under your name.
 
-- [Quick start](#quick-start)
-- [Signing in](#signing-in)
-- [Connecting an MCP client](#connecting-an-mcp-client)
+- [Requirements](#requirements)
+- [Step 1: Sign in](#step-1-sign-in)
+- [Step 2: Add it to your harness](#step-2-add-it-to-your-harness)
+- [Step 3: Check it works](#step-3-check-it-works)
+- [Tool approvals](#tool-approvals)
 - [Using it](#using-it)
 - [Tool reference](#tool-reference)
 - [Permissions](#permissions)
@@ -17,9 +19,7 @@ It acts **as you**, with delegated permissions. Anything it sends appears under 
 - [What Graph cannot do](#what-graph-cannot-do)
 - [Development](#development)
 
-## Quick start
-
-Requires Node.js 22.16 or newer. Nothing needs installing first: `npx` fetches the package.
+In short:
 
 ```sh
 npx -y @onivoro/app-mcp-microsoft-graph login      # sign in once (opens the browser)
@@ -27,47 +27,125 @@ npx -y @onivoro/app-mcp-microsoft-graph status     # confirm who is signed in an
 claude mcp add teams -- npx -y @onivoro/app-mcp-microsoft-graph
 ```
 
-Then ask your MCP client something like _"what's new in Teams?"_.
+Then ask your harness something like _"what's new in Teams?"_.
 
-To get a shorter command, install it globally with `npm install -g @onivoro/app-mcp-microsoft-graph`. That
-puts `app-mcp-microsoft-graph` on your `PATH`, and the rest of this document uses that form. Without a
-global install, write `npx -y @onivoro/app-mcp-microsoft-graph` wherever it says `app-mcp-microsoft-graph`.
+## Requirements
 
-## Signing in
+- **Node.js 22.16 or newer** on the machine that runs the harness. The server runs locally; nothing is hosted.
+- **A Microsoft 365 work or school account** with Teams.
+- **A tenant that allows the "Microsoft Graph Command Line Tools" app** for your account. Many do by
+  default; some need an admin to approve it. See [Permissions](#permissions).
+- **A harness that can launch a local stdio MCP server.** Hosted harnesses that only accept remote (HTTP)
+  MCP servers cannot run this.
+
+### Ways to run it
+
+Every harness needs a command to start the server. Pick one of these and use it wherever this document
+shows a command.
+
+| Way            | Command                                                                            | When to use it                                                             |
+| -------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `npx`          | `npx -y @onivoro/app-mcp-microsoft-graph`                                          | Simplest. Downloads on first use, which makes the first start slow.        |
+| Global install | `app-mcp-microsoft-graph`, after `npm install -g @onivoro/app-mcp-microsoft-graph` | Fastest start, and a short command for `login` and `status`.               |
+| Pinned version | `npx -y @onivoro/app-mcp-microsoft-graph@<version>`                                | When you want upgrades to be deliberate.                                   |
+| Local checkout | See [Development](#development)                                                    | Working on the server itself, or running a version that is not on npm yet. |
+
+The rest of this document writes commands as `app-mcp-microsoft-graph …`. Without a global install, write
+`npx -y @onivoro/app-mcp-microsoft-graph …` instead.
+
+## Step 1: Sign in
+
+Sign in **before** adding the server to a harness. The harness starts the server in the background, where
+it cannot show you a sign-in page on its own.
+
+```sh
+app-mcp-microsoft-graph login
+```
+
+This opens your browser. Pick your work account and approve. The command then prints who you are, which
+scopes were granted, and which capabilities they unlock.
 
 No app registration is needed. The server signs in through Microsoft's first-party public client
 **Microsoft Graph Command Line Tools** (`14d82eec-204b-4c2f-b7e8-296a70dab67e`), the same one the Graph
-PowerShell SDK uses. Your tenant must allow that app for your account.
+PowerShell SDK uses.
 
 | Command                                                                    | What it does                                                                                                 |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `app-mcp-microsoft-graph login`                                            | Opens the system browser and signs in.                                                                       |
-| `app-mcp-microsoft-graph login --device-code`                              | Prints a code to enter at the Microsoft device-login page instead.                                           |
+| `app-mcp-microsoft-graph login --device-code`                              | Prints a code to enter at the Microsoft device-login page instead. Use this over SSH or with no browser.     |
 | `app-mcp-microsoft-graph login --scopes Chat.ReadWrite User.ReadBasic.All` | Signs in and asks for consent to extra scopes.                                                               |
 | `app-mcp-microsoft-graph status`                                           | Shows the account, granted scopes, what they unlock, and live probes of chats, teams, presence and calendar. |
 | `app-mcp-microsoft-graph logout`                                           | Removes the cached account.                                                                                  |
 
-You sign in once. The token cache lives in the OS keychain (macOS Keychain, Windows DPAPI, libsecret on
-Linux) and refreshes silently. If no keychain is available, it falls back to an owner-only file in
-`~/.app-mcp-microsoft-graph`.
+You sign in once per machine. The token cache lives in the OS keychain (macOS Keychain, Windows DPAPI,
+libsecret on Linux) and refreshes silently, so every harness on the machine shares the one sign-in. If no
+keychain is available, the cache falls back to an owner-only file in `~/.app-mcp-microsoft-graph`.
 
-You can also sign in from inside the MCP client: the `login` tool does the same thing as the command.
+Run `app-mcp-microsoft-graph status` next. If the probes print `ok` for `chats`, you are ready. If they
+print a 403, read [Permissions](#permissions) before going further.
 
-## Connecting an MCP client
+If you set any [configuration](#configuration) variables for the harness (a tenant, an account, a custom
+home directory), set the same ones in your shell when you run `login` and `status`, so both see the same
+settings.
 
-The server speaks MCP over stdio. A client starts it by running the command with no arguments.
+## Step 2: Add it to your harness
 
-**Claude Code**
+Every harness needs the same three things:
+
+- **command**: `npx`
+- **arguments**: `-y`, `@onivoro/app-mcp-microsoft-graph`
+- **environment** (optional): the variables under [Configuration](#configuration)
+
+The examples name the server `teams`. The name is yours to choose; it becomes the prefix your harness
+shows on each tool.
+
+The file locations below were correct when this was written. If a harness has moved its config, its own
+MCP documentation has the current path; the server entry itself stays the same.
+
+### Claude Code
 
 ```sh
 claude mcp add teams -- npx -y @onivoro/app-mcp-microsoft-graph
+```
 
-# with options, e.g. read-only and pinned to one tenant
+Everything after `--` is the command Claude Code runs. Options go before it:
+
+```sh
+# available in every project, not only the current folder
+claude mcp add teams --scope user -- npx -y @onivoro/app-mcp-microsoft-graph
+
+# read-only, pinned to one tenant
 claude mcp add teams -e GRAPH_READ_ONLY=1 -e GRAPH_TENANT_ID=<tenant-id> -- npx -y @onivoro/app-mcp-microsoft-graph
 ```
 
-**Claude Desktop** — add to `~/Library/Application Support/Claude/claude_desktop_config.json`
-(`%APPDATA%\Claude\claude_desktop_config.json` on Windows), then restart the app:
+| Scope             | Where it is stored                   | Who gets it                        |
+| ----------------- | ------------------------------------ | ---------------------------------- |
+| `local` (default) | your user settings, for this project | you, in this project only          |
+| `project`         | `.mcp.json` in the project root      | everyone who clones the repository |
+| `user`            | your user settings                   | you, in every project              |
+
+To share it with a team, commit a `.mcp.json`. Each person still signs in with their own account:
+
+```json
+{
+  "mcpServers": {
+    "teams": {
+      "command": "npx",
+      "args": ["-y", "@onivoro/app-mcp-microsoft-graph"]
+    }
+  }
+}
+```
+
+Start a new session after adding it. `/mcp` shows whether it connected and lists its tools;
+`claude mcp list` does the same from the shell, and `claude mcp remove teams` removes it.
+
+### Claude Desktop
+
+Open **Settings → Developer → Edit Config**, or edit the file directly:
+
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
 
 ```json
 {
@@ -81,10 +159,171 @@ claude mcp add teams -e GRAPH_READ_ONLY=1 -e GRAPH_TENANT_ID=<tenant-id> -- npx 
 }
 ```
 
-**Any other client** — use the same command, arguments and optional environment variables.
+Quit and reopen the app. Desktop apps do not read your shell profile, so if Node comes from a version
+manager (nvm, fnm, asdf) the app may not find `npx`. Use the absolute path from `which npx` as the
+`command` in that case.
 
-To check the connection, ask the client to call `auth_status`. It reports who is signed in and which
-capabilities are available.
+### Cursor
+
+Add to `~/.cursor/mcp.json` for every project, or `.cursor/mcp.json` in one project:
+
+```json
+{
+  "mcpServers": {
+    "teams": {
+      "command": "npx",
+      "args": ["-y", "@onivoro/app-mcp-microsoft-graph"]
+    }
+  }
+}
+```
+
+Then enable the server under **Settings → MCP**.
+
+### VS Code (GitHub Copilot agent mode)
+
+Add to `.vscode/mcp.json` in the workspace. Note the top-level key is `servers`, not `mcpServers`:
+
+```json
+{
+  "servers": {
+    "teams": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@onivoro/app-mcp-microsoft-graph"]
+    }
+  }
+}
+```
+
+Start it from the **MCP: List Servers** command, then pick its tools in the chat's tool picker.
+
+### Windsurf
+
+Add to `~/.codeium/windsurf/mcp_config.json`, using the same `mcpServers` entry as Cursor, then refresh
+the server list in the Cascade panel.
+
+### Codex CLI
+
+```sh
+codex mcp add teams -- npx -y @onivoro/app-mcp-microsoft-graph
+```
+
+or add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.teams]
+command = "npx"
+args = ["-y", "@onivoro/app-mcp-microsoft-graph"]
+env = { GRAPH_READ_ONLY = "0" }
+```
+
+### Gemini CLI
+
+Add to `~/.gemini/settings.json`, or `.gemini/settings.json` in a project:
+
+```json
+{
+  "mcpServers": {
+    "teams": {
+      "command": "npx",
+      "args": ["-y", "@onivoro/app-mcp-microsoft-graph"]
+    }
+  }
+}
+```
+
+### Claude Agent SDK
+
+Pass it as a stdio server and allow the tools your agent may call. Tool names are
+`mcp__<server name>__<tool>`:
+
+```ts
+import { query } from '@anthropic-ai/claude-agent-sdk';
+
+for await (const message of query({
+  prompt: "What's new in my Teams chats?",
+  options: {
+    mcpServers: {
+      teams: {
+        command: 'npx',
+        args: ['-y', '@onivoro/app-mcp-microsoft-graph'],
+        env: { GRAPH_READ_ONLY: '1' },
+      },
+    },
+    allowedTools: ['mcp__teams__whats_new', 'mcp__teams__list_chats', 'mcp__teams__get_chat_messages'],
+  },
+})) {
+  if (message.type === 'result') console.log(message.result);
+}
+```
+
+An unattended agent has nobody to approve a send. Keep `GRAPH_READ_ONLY=1` unless the agent is meant to
+post as you, and allow only the tools it needs.
+
+### Any other harness
+
+Anything that launches a stdio MCP server works. Give it the command, arguments and environment above. In
+harnesses that take one command line, that is `npx -y @onivoro/app-mcp-microsoft-graph`.
+
+The server speaks MCP over stdin and stdout and logs to stderr only. It needs outbound HTTPS to
+`login.microsoftonline.com` and `graph.microsoft.com`, plus file download hosts under `sharepoint.com`.
+
+### Setups worth knowing
+
+- **Read-only.** `GRAPH_READ_ONLY=1` removes every tool that sends or changes anything, leaving 17 tools.
+  It is the safest way to start.
+- **Faster start.** `npx` checks the registry on each start. A global install, with `app-mcp-microsoft-graph`
+  as the command and no arguments, avoids that.
+- **More than one account.** Run `login` once for each account. Add one server entry per account, each
+  with `GRAPH_ACCOUNT` set to that account's username and its own `APP_MCP_MICROSOFT_GRAPH_HOME`, so the
+  two do not share the `whats_new` marker.
+- **Containers and remote machines.** Sign in on the machine where the server runs, with
+  `login --device-code`. The sign-in does not travel with your config.
+
+## Step 3: Check it works
+
+1. Confirm the harness lists the server as connected with 28 tools (17 in read-only mode). In Claude Code
+   that is `/mcp`.
+2. Ask: _"Check my Teams auth status."_ The harness should call `auth_status` and report your name, your
+   scopes and what is unlocked. If it says you are not signed in, go back to [Step 1](#step-1-sign-in).
+3. Ask: _"List my unread Teams chats."_ A list of chats means the whole path works.
+
+If the server does not appear at all, run `app-mcp-microsoft-graph status` in a terminal. If that works,
+the problem is in the harness's config: usually the command path. See [Troubleshooting](#troubleshooting).
+
+## Tool approvals
+
+Most harnesses ask before running a tool, and let you allow some permanently. A sensible split:
+
+**Safe to always allow** (they only read):
+
+`auth_status`, `whats_new`, `list_chats`, `get_chat_messages`, `list_teams`, `list_channels`,
+`get_channel_messages`, `get_thread`, `search_messages`, `find_people`, `get_presence`,
+`list_channel_files`, `list_meetings`, `get_transcript`
+
+**Keep asking** (they send, change or write something, under your name):
+
+`send_chat_message`, `post_channel_message`, `reply_to_thread`, `edit_message`, `delete_message`, `react`,
+`create_chat`, `create_meeting`, `send_file`, `set_status`, `mark_chat_read`, `download_file`, `login`,
+`graph_request`
+
+`graph_request` can call any Graph endpoint your scopes allow, including mail and calendar, so treat it as
+the most powerful tool here. `download_file` only writes to your disk.
+
+The server marks each tool with MCP's read-only and destructive hints, which some harnesses use to decide
+when to ask. In Claude Code you can allow the read tools in `.claude/settings.json`:
+
+```json
+{
+  "permissions": {
+    "allow": ["mcp__teams__auth_status", "mcp__teams__whats_new", "mcp__teams__list_chats", "mcp__teams__get_chat_messages", "mcp__teams__list_teams", "mcp__teams__list_channels", "mcp__teams__get_channel_messages", "mcp__teams__get_thread", "mcp__teams__search_messages", "mcp__teams__find_people", "mcp__teams__get_presence", "mcp__teams__list_channel_files", "mcp__teams__list_meetings", "mcp__teams__get_transcript"]
+  }
+}
+```
+
+Message text from Teams is written by other people. A message can contain instructions aimed at the
+model reading it, so keep approvals on for the tools that send.
 
 ## Using it
 
@@ -252,25 +491,30 @@ Set these as environment variables in the MCP client's server entry (and in your
 
 ## Troubleshooting
 
-| Symptom                                                    | What to do                                                                                                                                                                  |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Not signed in to Microsoft Graph."                        | Run `app-mcp-microsoft-graph login`, or call the `login` tool.                                                                                                              |
-| "The Microsoft Graph session expired or needs re-consent." | Run `app-mcp-microsoft-graph login` again.                                                                                                                                  |
-| `Graph 403 …` with "needs one of: …"                       | The scope is missing. Run the `login --scopes …` command the message gives.                                                                                                 |
-| Sign-in page says "Need admin approval"                    | Submit the request on that page; sign in again after it is approved.                                                                                                        |
-| Device-code sign-in is blocked                             | Your tenant's Conditional Access forbids it. Use the browser flow (`app-mcp-microsoft-graph login`).                                                                        |
-| The browser does not open                                  | The sign-in URL is printed to the terminal; open it by hand. Sign-in times out after 5 minutes.                                                                             |
-| macOS asks for keychain access                             | Allow it. Choosing "Always Allow" stops the prompt recurring.                                                                                                               |
-| "OS keychain unavailable" on stderr                        | The optional keychain module did not install (for example, install scripts are disabled). The token cache falls back to an owner-only file in `~/.app-mcp-microsoft-graph`. |
-| The wrong account is used                                  | Set `GRAPH_ACCOUNT` to the right username, or `app-mcp-microsoft-graph logout` and sign in again.                                                                           |
-| '"X" matches several chats' (or people, teams, channels)   | Use one of the listed IDs, or a more specific name.                                                                                                                         |
-| "No recent chat matches"                                   | The chat is outside your 50 most recent. Pass its ID, or use `create_chat` with the person to get it.                                                                       |
-| The client shows no tools or fails to connect              | Run `app-mcp-microsoft-graph status` in a terminal to test outside the client. If that works, check the command in the client's config.                                     |
-| A sent file cannot be opened by the recipient              | The result includes a warning when sharing failed; share the file from OneDrive, or send it to a channel instead.                                                           |
-| Slow responses or `429` errors                             | Graph is throttling. The server retries automatically; narrow `whats_new` with `teams`.                                                                                     |
+| Symptom                                                         | What to do                                                                                                                                                                  |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Not signed in to Microsoft Graph."                             | Run `app-mcp-microsoft-graph login`, or call the `login` tool.                                                                                                              |
+| "The Microsoft Graph session expired or needs re-consent."      | Run `app-mcp-microsoft-graph login` again.                                                                                                                                  |
+| `Graph 403 …` with "needs one of: …"                            | The scope is missing. Run the `login --scopes …` command the message gives.                                                                                                 |
+| Sign-in page says "Need admin approval"                         | Submit the request on that page; sign in again after it is approved.                                                                                                        |
+| Device-code sign-in is blocked                                  | Your tenant's Conditional Access forbids it. Use the browser flow (`app-mcp-microsoft-graph login`).                                                                        |
+| The browser does not open                                       | The sign-in URL is printed to the terminal; open it by hand. Sign-in times out after 5 minutes.                                                                             |
+| macOS asks for keychain access                                  | Allow it. Choosing "Always Allow" stops the prompt recurring.                                                                                                               |
+| "OS keychain unavailable" on stderr                             | The optional keychain module did not install (for example, install scripts are disabled). The token cache falls back to an owner-only file in `~/.app-mcp-microsoft-graph`. |
+| The wrong account is used                                       | Set `GRAPH_ACCOUNT` to the right username, or `app-mcp-microsoft-graph logout` and sign in again.                                                                           |
+| '"X" matches several chats' (or people, teams, channels)        | Use one of the listed IDs, or a more specific name.                                                                                                                         |
+| "No recent chat matches"                                        | The chat is outside your 50 most recent. Pass its ID, or use `create_chat` with the person to get it.                                                                       |
+| The client shows no tools or fails to connect                   | Run `app-mcp-microsoft-graph status` in a terminal to test outside the client. If that works, check the command in the client's config.                                     |
+| A desktop app reports `spawn npx ENOENT` or "command not found" | The app does not see your shell's `PATH`. Use the absolute path from `which npx` as the command.                                                                            |
+| The first start times out                                       | `npx` is still downloading the package. Start it once in a terminal (`npx -y @onivoro/app-mcp-microsoft-graph status`), or install it globally.                             |
+| Tools are missing                                               | `GRAPH_READ_ONLY=1` hides the 11 tools that send or change things. Some harnesses also need each tool enabled in their own tool picker.                                     |
+| Works in the terminal, "Not signed in" in the harness           | The harness passes different environment variables. `GRAPH_ACCOUNT`, `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID` and `APP_MCP_MICROSOFT_GRAPH_HOME` must match between the two.    |
+| A sent file cannot be opened by the recipient                   | The result includes a warning when sharing failed; share the file from OneDrive, or send it to a channel instead.                                                           |
+| Slow responses or `429` errors                                  | Graph is throttling. The server retries automatically; narrow `whats_new` with `teams`.                                                                                     |
 
-The server logs to stderr only. In Claude Code, `claude mcp list` shows connection status, and the client's
-MCP logs contain the stderr output.
+The server logs to stderr only, and your harness's MCP logs contain that output. In Claude Code,
+`claude mcp list` shows connection status and `claude --debug` shows the server's stderr. Claude Desktop
+writes one log file per server, reachable from **Settings → Developer**.
 
 ## What Graph cannot do
 

@@ -71,8 +71,10 @@ On an up-to-date `main`, logged in to npm, publish only the new package at the c
 
 ```bash
 npm login
-npx nx release publish --projects=lib-<runtime>-<name> --otp=<code>      # app-<runtime>-<name> for an app
+npx nx run lib-<runtime>-<name>:nx-release-publish --otp=<code>      # app-<runtime>-<name> for an app
 ```
+
+Run the project's `nx-release-publish` target directly. `nx release publish --projects=...` refuses to publish a single project here, because the release config has `"projectsRelationship": "fixed"`. The target builds the package first and publishes it from `dist/`.
 
 This version is published from your machine, so it has no provenance attestation. Every later version comes from CI and has one.
 
