@@ -1,6 +1,6 @@
 {
   "name": "@onivoro/app-mcp-microsoft-graph",
-  "version": "25.6.0",
+  "version": "25.7.0",
   "description": "stdio MCP server that wraps Microsoft Graph so Microsoft Teams can be used without the Teams UI",
   "license": "MIT",
   "type": "commonjs",
@@ -43,7 +43,7 @@
     "@modelcontextprotocol/server": "^2.3.1",
     "@nestjs/common": "^10.0.0 || ^11.0.0",
     "@nestjs/core": "^10.0.0 || ^11.0.0",
-    "@onivoro/server-mcp": "^25.6.0",
+    "@onivoro/server-mcp": "^25.7.0",
     "marked": "^12.0.2",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.0",
