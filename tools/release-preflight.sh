@@ -9,7 +9,14 @@ cd "$(dirname "$0")/.."
 test "$(git branch --show-current)" = main || { echo 'ERROR: release from main'; exit 1; }
 git diff --quiet HEAD || { echo 'ERROR: commit or stash your changes first'; exit 1; }
 
-git fetch --quiet --tags origin main
+# Not --quiet: it also hides why a fetch was rejected, and the script then stopped with no output
+fetch_log=$(git fetch --tags origin main 2>&1) || {
+  echo "$fetch_log"
+  echo 'ERROR: git fetch --tags origin main failed, so nothing was released.'
+  echo 'If it says "would clobber existing tag", a local tag points at a different commit from the one on GitHub.'
+  echo 'Run git fetch --tags --force origin to take the tags from GitHub, then release again.'
+  exit 1
+}
 test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" || {
   echo 'ERROR: local main differs from origin/main. Pull or push first, so you release exactly what is on GitHub'
   exit 1
